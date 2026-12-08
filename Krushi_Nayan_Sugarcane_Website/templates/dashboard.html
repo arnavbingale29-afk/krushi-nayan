@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block title %}Dashboard | Krushi Nayan{% endblock %}{% block content %}
+<div class="content-head"><span class="eyebrow">YOUR SPACE</span><h1>Welcome, {{ current_user }}</h1><p class="muted">Manage your crop photo submissions.</p></div>
+<div class="dash-actions"><a class="btn primary" href="{{ url_for('identify') }}">＋ Upload new photo</a><a class="btn light" href="{{ url_for('community') }}">Open community</a></div>
+<h2 class="subheading">Your submissions</h2>
+{% if uploads %}<div class="submission-grid">{% for item in uploads %}<article class="panel submission"><img src="{{ url_for('static', filename='uploads/' + item.filename) }}" alt="Uploaded sugarcane crop photo"><div><b>{{ item.crop }}</b><span class="status-pill">{{ item.status }}</span><p>{{ item.notes or 'No notes added.' }}</p><small>{{ item.location or 'Location not shared' }}</small></div></article>{% endfor %}</div>
+{% else %}<div class="empty panel"><div>📷</div><h3>No photos uploaded yet</h3><p class="muted">Upload a sugarcane photo to create your first submission.</p><a class="btn primary" href="{{ url_for('identify') }}">Upload photo</a></div>{% endif %}
+{% endblock %}

@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block title %}Community | Krushi Nayan{% endblock %}{% block content %}
+<div class="content-head"><span class="eyebrow">GROW TOGETHER</span><h1>Grower community</h1><p class="muted">Share observations and discuss sugarcane crop health respectfully.</p></div>
+<form class="panel composer" method="post"><label>Start a discussion<textarea name="message" rows="3" maxlength="1000" required placeholder="Share an observation or ask the community a question..."></textarea></label><label>Location (optional)<input name="location" placeholder="Village, taluka, district"></label><button class="btn primary">Share post</button></form>
+<div class="post-list">{% for post in posts %}<article class="panel post"><div class="post-top"><b>{{ post.name }}</b><small>{{ post.created_at[:10] }}</small></div><p>{{ post.message }}</p><small>📍 {{ post.location or 'Location not shared' }}</small></article>{% else %}<div class="empty panel"><h3>No discussions yet</h3><p class="muted">Be the first to start a conversation.</p></div>{% endfor %}</div>
+{% endblock %}

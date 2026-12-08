@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% block title %}Krushi Nayan | Sugarcane health{% endblock %}
+{% block content %}
+<section class="hero">
+ <div class="hero-copy">
+  <span class="eyebrow">SUGARCANE CROP HEALTH PLATFORM</span>
+  <h1>Healthier sugarcane.<br><em>Stronger harvests.</em></h1>
+  <p>Upload crop photos, keep track of observations and learn with a community of growers. AI-based disease identification will be connected when your model is ready.</p>
+  <div class="actions">
+   {% if current_user %}<a class="btn primary" href="{{ url_for('identify') }}">Upload a crop photo</a><a class="btn light" href="{{ url_for('dashboard') }}">My dashboard</a>
+   {% else %}<a class="btn primary" href="{{ url_for('signup') }}">Get started</a><a class="btn light" href="{{ url_for('login') }}">Login</a>{% endif %}
+  </div>
+ </div>
+ <div class="hero-art"><div class="sun"></div><div class="leaf leaf-one">🌿</div><div class="leaf leaf-two">🌱</div><div class="art-label"><b>SUGARCANE</b><small>Crop care • Community • Insights</small></div></div>
+</section>
+<section class="section">
+ <div class="section-heading"><span class="eyebrow">WHAT YOU CAN DO</span><h2>Everything in one place</h2></div>
+ <div class="feature-grid">
+  <article class="feature"><div class="feature-icon">📷</div><h3>Upload crop photos</h3><p>Save photos of sugarcane leaves and add notes about what you observe.</p><a href="{{ url_for('identify') if current_user else url_for('signup') }}">Try photo upload →</a></article>
+  <article class="feature"><div class="feature-icon">🤝</div><h3>Grower community</h3><p>Share observations and learn from other members.</p><a href="{{ url_for('community') if current_user else url_for('signup') }}">Visit community →</a></article>
+  <article class="feature"><div class="feature-icon">📍</div><h3>Location details</h3><p>Add your farm location manually or share it using your browser's location permission.</p><a href="{{ url_for('location') if current_user else url_for('signup') }}">Set location →</a></article>
+ </div>
+</section>
+<section class="notice"><div><span class="eyebrow">AI INTEGRATION STATUS</span><h2>Your AI model, when it is ready</h2><p>This version stores crop photos and their details. It does not diagnose diseases yet. No disease result is generated or guessed.</p></div><span class="status-pill">AI connection pending</span></section>
+{% if recent %}<section class="section"><div class="section-heading"><span class="eyebrow">FROM THE COMMUNITY</span><h2>Recent discussions</h2></div><div class="post-list">{% for post in recent %}<article class="post"><b>{{ post.name }}</b><p>{{ post.message }}</p><small>{{ post.location or 'Location not shared' }}</small></article>{% endfor %}</div></section>{% endif %}
+{% endblock %}

@@ -1,0 +1,385 @@
+import json
+import mimetypes
+import os
+import sqlite3
+from datetime import datetime
+from functools import wraps
+
+from dotenv import load_dotenv
+from flask import (
+    Flask,
+    flash,
+    redirect,
+    render_template,
+    request,
+    send_from_directory,
+    session,
+    url_for,
+)
+from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.utils import secure_filename
+
+try:
+    from google import genai
+    from google.genai import types
+except ImportError:
+    genai = None
+    types = None
+
+load_dotenv()
+
+BASE_DIR = os.path.abspath(os.path.dirname(__file__))
+UPLOAD_DIR = os.environ.get("UPLOAD_DIR", "/tmp/uploads")
+os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+app = Flask(__name__)
+app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "change-this-secret-key-before-deployment")
+app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
+app.config["UPLOAD_FOLDER"] = UPLOAD_DIR
+
+DB_PATH = os.environ.get("DB_PATH", os.path.join(BASE_DIR, "sugarcane.db"))
+ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "webp"}
+
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip()
+
+
+def db():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db():
+    with db() as conn:
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                email TEXT UNIQUE NOT NULL,
+                password_hash TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS uploads (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                filename TEXT NOT NULL,
+                crop TEXT NOT NULL,
+                location TEXT,
+                notes TEXT,
+                crop_quality TEXT,
+                disease TEXT,
+                confidence TEXT,
+                symptoms TEXT,
+                reasons TEXT,
+                diagnosis TEXT,
+                status TEXT NOT NULL DEFAULT 'Pending AI integration',
+                created_at TEXT NOT NULL,
+                FOREIGN KEY(user_id) REFERENCES users(id)
+            )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS posts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                message TEXT NOT NULL,
+                location TEXT,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY(user_id) REFERENCES users(id)
+            )"""
+        )
+
+        existing_cols = {
+            row["name"] for row in conn.execute("PRAGMA table_info(uploads)").fetchall()
+        }
+        new_cols = [
+            "crop_quality",
+            "disease",
+            "confidence",
+            "symptoms",
+            "reasons",
+            "diagnosis",
+        ]
+        for col in new_cols:
+            if col not in existing_cols:
+                conn.execute(f"ALTER TABLE uploads ADD COLUMN {col} TEXT")
+
+
+init_db()
+
+
+def login_required(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        if "user_id" not in session:
+            flash("Please log in to continue.", "info")
+            return redirect(url_for("login"))
+        return fn(*args, **kwargs)
+
+    return wrapper
+
+
+def analyze_crop_image(image_path: str, crop: str, location: str, notes: str) -> dict:
+    if not GEMINI_API_KEY:
+        return {
+            "crop_quality": "Pending",
+            "disease": "Pending AI setup",
+            "confidence": "",
+            "symptoms": "",
+            "reasons": "",
+            "diagnosis": "GEMINI_API_KEY is not set on the server yet. Add it in your environment variables to enable AI diagnosis.",
+            "status": "Pending AI integration",
+        }
+
+    if genai is None or types is None:
+        return {
+            "crop_quality": "Error",
+            "disease": "SDK missing",
+            "confidence": "",
+            "symptoms": "",
+            "reasons": "",
+            "diagnosis": "google-genai package is not installed. Run pip install -r requirements.txt.",
+            "status": "Error",
+        }
+
+    mime_type = mimetypes.guess_type(image_path)[0] or "image/jpeg"
+    with open(image_path, "rb") as f:
+        image_bytes = f.read()
+
+    prompt = (
+        f"You are an expert agricultural pathologist inspecting a {crop or 'sugarcane'} photo. "
+        f"Farm location: {location or 'unknown'}. Farmer notes: {notes or 'none'}. "
+        "Analyze the image carefully and return ONLY valid JSON with these exact keys: "
+        '"crop_quality" (one of "Excellent", "Good", "Fair", or "Poor" with a short 3-6 word reason), '
+        '"disease" (short disease name, "Healthy", or "Unclear"), '
+        '"confidence" ("High", "Medium", or "Low"), '
+        '"symptoms" (concise bullet-style text describing visible leaf/stem symptoms), '
+        '"reasons" (likely causes such as fungal/bacterial/viral pathogen, pest, weather, or nutrient deficiency), '
+        '"diagnosis" (clear, practical step-by-step treatment and prevention advice; remind the farmer to confirm severe cases with a local Krishi Vigyan Kendra / agronomist).'
+    )
+
+    try:
+        client = genai.Client(api_key=GEMINI_API_KEY)
+        response = client.models.generate_content(
+            model=GEMINI_MODEL,
+            contents=[
+                types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
+                prompt,
+            ],
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                temperature=0.2,
+            ),
+        )
+        raw_text = (response.text or "").strip()
+        data = json.loads(raw_text)
+        return {
+            "crop_quality": str(data.get("crop_quality") or "Fair"),
+            "disease": str(data.get("disease") or "Unclear"),
+            "confidence": str(data.get("confidence") or "Medium"),
+            "symptoms": str(data.get("symptoms") or ""),
+            "reasons": str(data.get("reasons") or ""),
+            "diagnosis": str(data.get("diagnosis") or raw_text),
+            "status": "Diagnosed",
+        }
+    except json.JSONDecodeError:
+        return {
+            "crop_quality": "Review required",
+            "disease": "Review required",
+            "confidence": "Low",
+            "symptoms": "",
+            "reasons": "",
+            "diagnosis": raw_text if "raw_text" in locals() and raw_text else "Could not parse AI response.",
+            "status": "Diagnosed",
+        }
+    except Exception as exc:
+        return {
+            "crop_quality": "Unavailable",
+            "disease": "Analysis failed",
+            "confidence": "",
+            "symptoms": "",
+            "reasons": "",
+            "diagnosis": f"AI analysis error: {exc}",
+            "status": "Error",
+        }
+
+
+@app.route("/")
+def home():
+    with db() as conn:
+        recent = conn.execute(
+            """SELECT posts.message, posts.location, posts.created_at, users.name
+               FROM posts JOIN users ON users.id = posts.user_id
+               ORDER BY posts.id DESC LIMIT 3"""
+        ).fetchall()
+    return render_template("index.html", recent=recent, ai_ready=bool(GEMINI_API_KEY))
+
+
+@app.route("/signup", methods=["GET", "POST"])
+def signup():
+    if request.method == "POST":
+        name = request.form.get("name", "").strip()
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+        if not name or not email or len(password) < 8:
+            flash("Enter your name, a valid email, and a password with at least 8 characters.", "error")
+            return render_template("signup.html")
+        try:
+            with db() as conn:
+                cur = conn.execute(
+                    "INSERT INTO users(name, email, password_hash, created_at) VALUES(?,?,?,?)",
+                    (name, email, generate_password_hash(password), datetime.utcnow().isoformat()),
+                )
+                session["user_id"] = cur.lastrowid
+                session["user_name"] = name
+            flash("Your account has been created.", "success")
+            return redirect(url_for("dashboard"))
+        except sqlite3.IntegrityError:
+            flash("That email is already registered. Please log in.", "error")
+    return render_template("signup.html")
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+        with db() as conn:
+            user = conn.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+        if user and check_password_hash(user["password_hash"], password):
+            session["user_id"] = user["id"]
+            session["user_name"] = user["name"]
+            return redirect(url_for("dashboard"))
+        flash("Email or password is incorrect.", "error")
+    return render_template("login.html")
+
+
+@app.route("/logout")
+def logout():
+    session.clear()
+    flash("You have been logged out.", "info")
+    return redirect(url_for("home"))
+
+
+@app.route("/dashboard")
+@login_required
+def dashboard():
+    with db() as conn:
+        uploads = conn.execute(
+            "SELECT * FROM uploads WHERE user_id=? ORDER BY id DESC",
+            (session["user_id"],),
+        ).fetchall()
+    return render_template("dashboard.html", uploads=uploads)
+
+
+@app.route("/uploads/<path:filename>")
+@login_required
+def uploaded_file(filename):
+    return send_from_directory(app.config["UPLOAD_FOLDER"], filename)
+
+
+@app.route("/identify", methods=["GET", "POST"])
+@login_required
+def identify():
+    if request.method == "POST":
+        photo = request.files.get("photo")
+        crop = request.form.get("crop", "Sugarcane").strip() or "Sugarcane"
+        location = request.form.get("location", "").strip()
+        notes = request.form.get("notes", "").strip()
+
+        if not photo or not photo.filename:
+            flash("Please choose a leaf or crop photo.", "error")
+            return redirect(url_for("identify"))
+
+        filename = secure_filename(photo.filename)
+        ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+        if ext not in ALLOWED_EXTENSIONS:
+            flash("Upload a JPG, JPEG, PNG, or WEBP image.", "error")
+            return redirect(url_for("identify"))
+
+        safe_name = f"{session['user_id']}_{int(datetime.utcnow().timestamp())}_{filename}"
+        save_path = os.path.join(app.config["UPLOAD_FOLDER"], safe_name)
+        photo.save(save_path)
+
+        ai = analyze_crop_image(save_path, crop, location, notes)
+
+        with db() as conn:
+            conn.execute(
+                """INSERT INTO uploads(
+                    user_id, filename, crop, location, notes,
+                    crop_quality, disease, confidence, symptoms, reasons, diagnosis, status, created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    session["user_id"],
+                    safe_name,
+                    crop,
+                    location,
+                    notes,
+                    ai["crop_quality"],
+                    ai["disease"],
+                    ai["confidence"],
+                    ai["symptoms"],
+                    ai["reasons"],
+                    ai["diagnosis"],
+                    ai["status"],
+                    datetime.utcnow().isoformat(),
+                ),
+            )
+
+        if ai["status"] == "Diagnosed":
+            flash(f"Analysis complete: {ai['disease']} ({ai['crop_quality']}).", "success")
+        elif ai["status"] == "Pending AI integration":
+            flash("Photo saved! Add GEMINI_API_KEY in environment variables to enable AI diagnosis.", "info")
+        else:
+            flash("Photo saved, but AI analysis returned an error. Check your dashboard for details.", "error")
+
+        return redirect(url_for("dashboard"))
+
+    return render_template("identify.html", ai_ready=bool(GEMINI_API_KEY))
+
+
+@app.route("/community", methods=["GET", "POST"])
+@login_required
+def community():
+    if request.method == "POST":
+        message = request.form.get("message", "").strip()
+        location = request.form.get("location", "").strip()
+        if message:
+            with db() as conn:
+                conn.execute(
+                    "INSERT INTO posts(user_id, message, location, created_at) VALUES(?,?,?,?)",
+                    (session["user_id"], message[:1000], location, datetime.utcnow().isoformat()),
+                )
+            flash("Your community post has been shared.", "success")
+            return redirect(url_for("community"))
+    with db() as conn:
+        posts = conn.execute(
+            """SELECT posts.*, users.name FROM posts
+               JOIN users ON users.id = posts.user_id
+               ORDER BY posts.id DESC"""
+        ).fetchall()
+    return render_template("community.html", posts=posts)
+
+
+@app.route("/location")
+@login_required
+def location():
+    return render_template("location.html")
+
+
+@app.errorhandler(413)
+def too_large(e):
+    flash("Image is too large. Maximum upload size is 8 MB.", "error")
+    return redirect(url_for("identify"))
+
+
+@app.context_processor
+def inject_user():
+    return {"current_user": session.get("user_name")}
+
+
+if __name__ == "__main__":
+    init_db()
+    app.run(debug=True)

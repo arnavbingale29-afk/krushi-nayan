@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Krushi Nayan{% endblock %}
+{% block content %}
+<div class="content-head">
+  <div class="eyebrow">YOUR SPACE</div>
+  <h1>Welcome, {{ current_user }}</h1>
+  <p class="muted">Manage your crop photo submissions and AI diagnoses.</p>
+  <div class="dash-actions">
+    <a class="btn primary" href="{{ url_for('identify') }}">+ Upload new photo</a>
+    <a class="btn light" href="{{ url_for('community') }}">Open community</a>
+  </div>
+</div>
+
+<h2 class="subheading">Your submissions</h2>
+{% if uploads %}
+  <div class="submission-grid">
+    {% for u in uploads %}
+      <article class="panel submission">
+        <img src="{{ url_for('uploaded_file', filename=u.filename) }}" alt="{{ u.crop }} photo">
+        <div class="submission-body">
+          <h3>{{ u.crop }}</h3>
+          <small>{{ u.created_at[:19].replace('T', ' ') }}{% if u.location %} · {{ u.location }}{% endif %}</small>
+          {% if u.notes %}
+            <p class="muted"><strong>Notes:</strong> {{ u.notes }}</p>
+          {% endif %}
+          <div class="ai-box">
+            <div class="ai-meta">
+              <span class="badge {{ 'warn' if u.status != 'Diagnosed' else '' }}">{{ u.status }}</span>
+              {% if u.crop_quality %}
+                <span class="badge">Quality: {{ u.crop_quality }}</span>
+              {% endif %}
+              {% if u.confidence %}
+                <span class="badge">Confidence: {{ u.confidence }}</span>
+              {% endif %}
+            </div>
+            {% if u.disease %}
+              <p><strong>Disease:</strong> {{ u.disease }}</p>
+            {% endif %}
+            {% if u.symptoms %}
+              <p><strong>Symptoms:</strong> {{ u.symptoms }}</p>
+            {% endif %}
+            {% if u.reasons %}
+              <p><strong>Reasons / Causes:</strong> {{ u.reasons }}</p>
+            {% endif %}
+            {% if u.diagnosis %}
+              <p><strong>Diagnosis &amp; Steps:</strong> {{ u.diagnosis }}</p>
+            {% endif %}
+          </div>
+        </div>
+      </article>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="panel empty">
+    <div>📷</div>
+    <h3>No photos uploaded yet</h3>
+    <p class="muted">Upload a sugarcane photo to create your first submission.</p>
+    <a class="btn primary" href="{{ url_for('identify') }}">Upload photo</a>
+  </div>
+{% endif %}
+{% endblock %}

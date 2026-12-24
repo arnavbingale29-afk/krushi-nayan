@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Location — Krushi Nayan{% endblock %}
+{% block content %}
+<div class="content-head">
+  <div class="eyebrow">KNOW YOUR REGION</div>
+  <h1>Location details</h1>
+  <p class="muted">You can type your village or use your browser's location permission to read your current coordinates.</p>
+</div>
+
+<div class="panel location-panel">
+  <div class="location-icon">📍</div>
+  <h2>Set your location</h2>
+  <p class="muted">Your browser will ask permission before sharing coordinates. This demo displays them on screen and does not save them to your account.</p>
+  <button class="btn primary" type="button" onclick="getLocation()">Use my current location</button>
+  <div id="location-result" class="location-result">No location selected.</div>
+
+  <label>Or enter farm location manually
+    <input id="manual-location" type="text" placeholder="Village, taluka, district">
+  </label>
+  <button class="btn light" type="button" onclick="showManualLocation()">Use entered location</button>
+</div>
+{% endblock %}

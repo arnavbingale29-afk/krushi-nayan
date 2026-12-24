@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Krushi Nayan — Sugarcane Crop Health Platform{% endblock %}
+{% block content %}
+<section class="hero">
+  <div class="hero-copy">
+    <div class="eyebrow">SUGARCANE CROP HEALTH PLATFORM</div>
+    <h1>Healthier sugarcane.<br><em>Stronger harvests.</em></h1>
+    <p>Upload crop photos, get AI-powered disease identification with symptoms, causes, and treatment steps, and learn with a community of growers.</p>
+    <div class="actions">
+      <a class="btn primary" href="{{ url_for('identify') }}">Upload a crop photo</a>
+      <a class="btn light" href="{{ url_for('dashboard') }}">My dashboard</a>
+    </div>
+  </div>
+  <div class="hero-art">
+    <div class="sun"></div>
+    <div class="leaf leaf-one">🌿</div>
+    <div class="leaf leaf-two">🌱</div>
+    <div class="art-label">
+      <span>SUGARCANE</span>
+      <small>Crop care · Community · Insights</small>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-heading">
+    <div class="eyebrow">WHAT YOU CAN DO</div>
+    <h2>Everything in one place</h2>
+  </div>
+  <div class="feature-grid">
+    <div class="feature">
+      <div class="feature-icon">📷</div>
+      <h3>Upload crop photos</h3>
+      <p>Save photos of sugarcane leaves and get instant crop quality, disease name, symptoms, and diagnosis.</p>
+      <a href="{{ url_for('identify') }}">Try photo upload →</a>
+    </div>
+    <div class="feature">
+      <div class="feature-icon">💬</div>
+      <h3>Grower community</h3>
+      <p>Share observations and learn from other members dealing with local crop issues.</p>
+      <a href="{{ url_for('community') }}">Visit community →</a>
+    </div>
+    <div class="feature">
+      <div class="feature-icon">📍</div>
+      <h3>Location details</h3>
+      <p>Add your farm location manually or share it using your browser's location permission.</p>
+      <a href="{{ url_for('location') }}">Set location →</a>
+    </div>
+  </div>
+</section>
+
+<section class="notice">
+  <div>
+    <div class="eyebrow">AI INTEGRATION STATUS</div>
+    {% if ai_ready %}
+      <h2>AI diagnosis is connected</h2>
+      <p>Uploads are analyzed on the server using Gemini Vision to return crop quality, disease name, symptoms, reasons, and recommended steps.</p>
+    {% else %}
+      <h2>Your AI model, when it is ready</h2>
+      <p>Add your <code>GEMINI_API_KEY</code> environment variable on the server to activate automatic crop disease diagnosis.</p>
+    {% endif %}
+  </div>
+  <span class="status-pill {{ 'ready' if ai_ready else '' }}">
+    {{ 'AI active' if ai_ready else 'AI connection pending' }}
+  </span>
+</section>
+{% endblock %}

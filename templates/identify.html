@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Identify disease — Krushi Nayan{% endblock %}
+{% block content %}
+<div class="content-head">
+  <div class="eyebrow">CROP PHOTO SUBMISSION</div>
+  <h1>Upload a sugarcane photo</h1>
+  <p class="muted">Add a clear photo and any observations. Our server-side AI will analyze crop quality, disease name, symptoms, reasons, and diagnosis.</p>
+</div>
+
+<form class="panel upload-form" method="post" enctype="multipart/form-data">
+  <label class="dropzone">
+    <div class="upload-symbol">↑</div>
+    <strong>Choose a crop photo</strong>
+    <span class="small muted">JPG, JPEG, PNG or WEBP · Maximum 8 MB</span>
+    <input type="file" name="photo" accept="image/png,image/jpeg,image/webp" onchange="previewImage(event)" required>
+    <img id="image-preview" class="preview" alt="Selected crop preview" hidden>
+  </label>
+
+  <div class="form-grid">
+    <label>Crop
+      <input type="text" name="crop" value="Sugarcane" required>
+    </label>
+    <label>Farm location (optional)
+      <input type="text" name="location" placeholder="Village, taluka, district">
+    </label>
+  </div>
+
+  <label>What have you observed? (optional)
+    <textarea name="notes" rows="4" placeholder="Describe visible changes, when you first noticed them, etc."></textarea>
+  </label>
+
+  <button class="btn primary" type="submit">
+    {{ 'Analyze crop photo' if ai_ready else 'Save photo submission' }}
+  </button>
+  <p class="small muted">
+    Advisory notice: AI output is for decision support only. Confirm severe infections with your local Krishi Vigyan Kendra or agronomist.
+  </p>
+</form>
+{% endblock %}

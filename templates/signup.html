@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Sign up — Krushi Nayan{% endblock %}
+{% block content %}
+<div class="auth-wrap">
+  <form class="panel auth" method="post">
+    <div class="eyebrow">JOIN SUGARCARE</div>
+    <h1>Create your account</h1>
+    <p class="muted">Create an account to upload crop photos and join the community.</p>
+    <label>Full name
+      <input type="text" name="name" placeholder="Your name" required>
+    </label>
+    <label>Email address
+      <input type="email" name="email" placeholder="you@example.com" required>
+    </label>
+    <label>Password
+      <input type="password" name="password" minlength="8" placeholder="At least 8 characters" required>
+    </label>
+    <button class="btn primary full" type="submit">Create account</button>
+    <p class="center">Already registered? <a href="{{ url_for('login') }}">Login</a></p>
+  </form>
+</div>
+{% endblock %}

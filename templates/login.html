@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Login — Krushi Nayan{% endblock %}
+{% block content %}
+<div class="auth-wrap">
+  <form class="panel auth" method="post">
+    <div class="eyebrow">WELCOME BACK</div>
+    <h1>Login</h1>
+    <p class="muted">Continue to your sugarcane health dashboard.</p>
+    <label>Email address
+      <input type="email" name="email" placeholder="you@example.com" required>
+    </label>
+    <label>Password
+      <input type="password" name="password" placeholder="Your password" required>
+    </label>
+    <button class="btn primary full" type="submit">Login</button>
+    <p class="center">New here? <a href="{{ url_for('signup') }}">Create an account</a></p>
+  </form>
+</div>
+{% endblock %}

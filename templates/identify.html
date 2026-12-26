@@ -120,4 +120,38 @@ document.getElementById("identifyForm").addEventListener("submit", async functio
       bar.style.width = current + "%";
       pct.textContent = current + "%";
       for (const s of stages) {
-        if (current >= s.at) stage
+        if (current >= s.at) stage.textContent = s.text;
+      }
+    }
+  }, 350);
+
+  try {
+    const res = await fetch(form.action || "/identify", {
+      method: "POST",
+      headers: { "X-Requested-With": "XMLHttpRequest" },
+      body: new FormData(form)
+    });
+    const data = await res.json();
+    clearInterval(timer);
+
+    if (data.ok) {
+      bar.style.width = "100%";
+      pct.textContent = "100%";
+      stage.textContent = "Analysis complete! Opening report...";
+      setTimeout(() => { window.location.href = data.redirect; }, 400);
+    } else {
+      alert(data.error || "Something went wrong.");
+      box.style.display = "none";
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Analyze crop photo";
+    }
+  } catch (err) {
+    clearInterval(timer);
+    alert("Network error. Please try again.");
+    box.style.display = "none";
+    submitBtn.disabled = false;
+    submitBtn.textContent = "Analyze crop photo";
+  }
+});
+</script>
+{% endblock %}

@@ -11,6 +11,20 @@
     <a class="brand" href="{{ url_for('home') }}"><span class="brand-icon">🌿</span>Krushi Nayan</a>
     <button class="menu-toggle" onclick="toggleMenu()" aria-label="Menu">☰</button>
     <nav class="nav">
+      <div style="display:inline-flex; gap:4px; align-items:center; margin-left:10px; background:#f1f5f9; padding:3px; border-radius:8px;">
+  <a href="{{ url_for('set_language', lang_code='en') }}"
+     style="padding:4px 8px; border-radius:6px; font-size:0.85rem; text-decoration:none; font-weight:600; {{ 'background:#2e7d32; color:#fff;' if current_lang == 'en' else 'color:#334155;' }}">
+    EN
+  </a>
+  <a href="{{ url_for('set_language', lang_code='mr') }}"
+     style="padding:4px 8px; border-radius:6px; font-size:0.85rem; text-decoration:none; font-weight:600; {{ 'background:#2e7d32; color:#fff;' if current_lang == 'mr' else 'color:#334155;' }}">
+    मराठी
+  </a>
+  <a href="{{ url_for('set_language', lang_code='hi') }}"
+     style="padding:4px 8px; border-radius:6px; font-size:0.85rem; text-decoration:none; font-weight:600; {{ 'background:#2e7d32; color:#fff;' if current_lang == 'hi' else 'color:#334155;' }}">
+    हिंदी
+  </a>
+</div>
       <a href="{{ url_for('home') }}">Home</a>
       {% if current_user %}
         <a href="{{ url_for('identify') }}">Identify disease</a>

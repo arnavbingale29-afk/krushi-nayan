@@ -4,10 +4,10 @@
 <div class="content-head">
   <div class="eyebrow">CROP PHOTO SUBMISSION</div>
   <h1>Upload a sugarcane photo</h1>
-  <p class="muted">Add a clear photo and any observations. Our server-side AI will analyze crop quality, disease name, symptoms, reasons, and diagnosis.</p>
+  <p class="muted">Add a clear photo and any observations. Our server-side AI will analyze crop quality, disease name, % surety, symptoms, reasons, treatment, and preventive measures.</p>
 </div>
 
-<form class="panel upload-form" method="post" enctype="multipart/form-data">
+<form id="identifyForm" class="panel upload-form" method="post" enctype="multipart/form-data">
   <label class="dropzone">
     <div class="upload-symbol">↑</div>
     <strong>Choose a crop photo</strong>
@@ -25,15 +25,99 @@
     </label>
   </div>
 
+  <div>
+    <span style="display:block; font-weight:600; margin-bottom:8px;">Report Language</span>
+    <div class="lang-group">
+      <label class="lang-option">
+        <input type="radio" name="language" value="en" checked>
+        <span>English</span>
+      </label>
+      <label class="lang-option">
+        <input type="radio" name="language" value="mr">
+        <span>मराठी</span>
+      </label>
+      <label class="lang-option">
+        <input type="radio" name="language" value="hi">
+        <span>हिंदी</span>
+      </label>
+    </div>
+  </div>
+
   <label>What have you observed? (optional)
     <textarea name="notes" rows="4" placeholder="Describe visible changes, when you first noticed them, etc."></textarea>
   </label>
 
-  <button class="btn primary" type="submit">
+  <button id="submitBtn" class="btn primary" type="submit">
     {{ 'Analyze crop photo' if ai_ready else 'Save photo submission' }}
   </button>
+
+  <div id="progressBox" style="display:none; margin-top:14px; padding:14px; background:#f1f8e9; border:1px solid #c5e1a5; border-radius:10px;">
+    <div style="display:flex; justify-content:space-between; font-weight:600; margin-bottom:8px; color:#1b5e20;">
+      <span id="progressStage">Uploading leaf photo...</span>
+      <span id="progressPercent">0%</span>
+    </div>
+    <div style="width:100%; height:10px; background:#dcedc8; border-radius:999px; overflow:hidden;">
+      <div id="progressBar" style="width:0%; height:100%; background:#2e7d32; transition:width 0.3s ease;"></div>
+    </div>
+  </div>
+
   <p class="small muted">
     Advisory notice: AI output is for decision support only. Confirm severe infections with your local Krishi Vigyan Kendra or agronomist.
   </p>
 </form>
-{% endblock %}
+
+<style>
+  .lang-group {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+  .lang-option {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 10px 12px;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: 600;
+    transition: all 0.2s ease;
+  }
+  .lang-option:has(input:checked) {
+    border-color: #2e7d32;
+    background: #f1f8e9;
+    color: #1b5e20;
+  }
+</style>
+
+<script>
+document.getElementById("identifyForm").addEventListener("submit", async function (e) {
+  e.preventDefault();
+  const form = e.target;
+  const submitBtn = document.getElementById("submitBtn");
+  const box = document.getElementById("progressBox");
+  const bar = document.getElementById("progressBar");
+  const pct = document.getElementById("progressPercent");
+  const stage = document.getElementById("progressStage");
+
+  submitBtn.disabled = true;
+  submitBtn.textContent = "Analyzing...";
+  box.style.display = "block";
+
+  let current = 0;
+  const stages = [
+    { at: 10, text: "Uploading leaf photo..." },
+    { at: 35, text: "Scanning leaf spots and texture..." },
+    { at: 65, text: "Identifying disease and % surety..." },
+    { at: 85, text: "Preparing treatment & preventive measures..." }
+  ];
+
+  const timer = setInterval(() => {
+    if (current < 94) {
+      current += Math.floor(Math.random() * 6) + 2;
+      if (current > 94) current = 94;
+      bar.style.width = current + "%";
+      pct.textContent = current + "%";
+      for (const s of stages) {
+        if (current >= s.at) stage

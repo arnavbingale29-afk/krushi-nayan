@@ -273,3 +273,176 @@ def signup():
             with db() as conn:
                 cur = conn.execute(
                     "INSERT INTO users(name, email, password_hash, created_at) VALUES(?,?,?,?)",
+                    (name, email, generate_password_hash(password), datetime.utcnow().isoformat()),
+                )
+                session["user_id"] = cur.lastrowid
+                session["user_name"] = name
+            flash("Your account has been created.", "success")
+            return redirect(url_for("dashboard"))
+        except sqlite3.IntegrityError:
+            flash("That email is already registered. Please log in.", "error")
+    return render_template("signup.html")
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+        with db() as conn:
+            user = conn.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+        if user and check_password_hash(user["password_hash"], password):
+            session["user_id"] = user["id"]
+            session["user_name"] = user["name"]
+            return redirect(url_for("dashboard"))
+        flash("Email or password is incorrect.", "error")
+    return render_template("login.html")
+
+
+@app.route("/logout")
+def logout():
+    session.clear()
+    flash("You have been logged out.", "info")
+    return redirect(url_for("home"))
+
+
+@app.route("/dashboard")
+@login_required
+def dashboard():
+    with db() as conn:
+        uploads = conn.execute(
+            "SELECT * FROM uploads WHERE user_id=? ORDER BY id DESC",
+            (session["user_id"],),
+        ).fetchall()
+    return render_template("dashboard.html", uploads=uploads)
+
+
+@app.route("/uploads/<path:filename>")
+@login_required
+def uploaded_file(filename):
+    return send_from_directory(app.config["UPLOAD_FOLDER"], filename)
+
+
+@app.route("/identify", methods=["GET", "POST"])
+@login_required
+def identify():
+    if request.method == "POST":
+        is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        photo = request.files.get("photo")
+        crop = request.form.get("crop", "Sugarcane").strip() or "Sugarcane"
+        location = request.form.get("location", "").strip()
+        notes = request.form.get("notes", "").strip()
+        lang_code = request.form.get("language", "en").strip().lower()
+        if lang_code not in ALLOWED_LANGUAGES:
+            lang_code = "en"
+
+        if not photo or not photo.filename:
+            if is_ajax:
+                return jsonify({"ok": False, "error": "Please choose a leaf or crop photo."}), 400
+            flash("Please choose a leaf or crop photo.", "error")
+            return redirect(url_for("identify"))
+
+        filename = secure_filename(photo.filename)
+        ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+        if ext not in ALLOWED_EXTENSIONS:
+            if is_ajax:
+                return jsonify({"ok": False, "error": "Upload a JPG, JPEG, PNG, or WEBP image."}), 400
+            flash("Upload a JPG, JPEG, PNG, or WEBP image.", "error")
+            return redirect(url_for("identify"))
+
+        safe_name = f"{session['user_id']}_{int(datetime.utcnow().timestamp())}_{filename}"
+        save_path = os.path.join(app.config["UPLOAD_FOLDER"], safe_name)
+        photo.save(save_path)
+
+        ai = analyze_crop_image(save_path, crop, location, notes, lang_code)
+
+        with db() as conn:
+            conn.execute(
+                """INSERT INTO uploads(
+                    user_id, filename, crop, location, notes, language,
+                    crop_quality, disease, confidence, surety_percent,
+                    symptoms, reasons, diagnosis, preventive_measures, status, created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    session["user_id"],
+                    safe_name,
+                    crop,
+                    location,
+                    notes,
+                    ai["language"],
+                    ai["crop_quality"],
+                    ai["disease"],
+                    ai["confidence"],
+                    ai["surety_percent"],
+                    ai["symptoms"],
+                    ai["reasons"],
+                    ai["diagnosis"],
+                    ai["preventive_measures"],
+                    ai["status"],
+                    datetime.utcnow().isoformat(),
+                ),
+            )
+
+        if ai["status"] == "Diagnosed":
+            flash(
+                f"Analysis complete: {ai['disease']} ({ai['surety_percent']}% surety).",
+                "success",
+            )
+        elif ai["status"] == "Pending AI integration":
+            flash("Photo saved! Add GEMINI_API_KEY in environment variables to enable AI diagnosis.", "info")
+        else:
+            flash("Photo saved, but AI analysis returned an error. Check your dashboard for details.", "error")
+
+        if is_ajax:
+            return jsonify({"ok": True, "redirect": url_for("dashboard")})
+
+        return redirect(url_for("dashboard"))
+
+    return render_template("identify.html", ai_ready=bool(GEMINI_API_KEY))
+
+
+@app.route("/community", methods=["GET", "POST"])
+@login_required
+def community():
+    if request.method == "POST":
+        message = request.form.get("message", "").strip()
+        location = request.form.get("location", "").strip()
+        if message:
+            with db() as conn:
+                conn.execute(
+                    "INSERT INTO posts(user_id, message, location, created_at) VALUES(?,?,?,?)",
+                    (session["user_id"], message[:1000], location, datetime.utcnow().isoformat()),
+                )
+            flash("Your community post has been shared.", "success")
+            return redirect(url_for("community"))
+    with db() as conn:
+        posts = conn.execute(
+            """SELECT posts.*, users.name FROM posts
+               JOIN users ON users.id = posts.user_id
+               ORDER BY posts.id DESC"""
+        ).fetchall()
+    return render_template("community.html", posts=posts)
+
+
+@app.route("/location")
+@login_required
+def location():
+    return render_template("location.html")
+
+
+@app.errorhandler(413)
+def too_large(e):
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        return jsonify({"ok": False, "error": "Image is too large. Maximum size is 8 MB."}), 413
+    flash("Image is too large. Maximum upload size is 8 MB.", "error")
+    return redirect(url_for("identify"))
+
+
+@app.context_processor
+def inject_user():
+    return {"current_user": session.get("user_name")}
+
+
+if __name__ == "__main__":
+    init_db()
+    app.run(debug=True)

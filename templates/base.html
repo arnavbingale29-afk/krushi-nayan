@@ -11,16 +11,16 @@
     <a class="brand" href="{{ url_for('home') }}"><span class="brand-icon">🌿</span>Krushi Nayan</a>
     <button class="menu-toggle" onclick="toggleMenu()" aria-label="Menu">☰</button>
     <nav class="nav">
-      <div style="display:inline-flex; gap:4px; align-items:center; margin-left:10px; background:#f1f5f9; padding:3px; border-radius:8px;">
-  <a href="{{ url_for('set_language', lang_code='en') }}"
+      <div class="notranslate" style="display:inline-flex; gap:4px; align-items:center; margin-left:10px; background:#f1f5f9; padding:3px; border-radius:8px;">
+  <a href="{{ url_for('set_language', lang_code='en') }}" onclick="setSiteLang('en')"
      style="padding:4px 8px; border-radius:6px; font-size:0.85rem; text-decoration:none; font-weight:600; {{ 'background:#2e7d32; color:#fff;' if current_lang == 'en' else 'color:#334155;' }}">
     EN
   </a>
-  <a href="{{ url_for('set_language', lang_code='mr') }}"
+  <a href="{{ url_for('set_language', lang_code='mr') }}" onclick="setSiteLang('mr')"
      style="padding:4px 8px; border-radius:6px; font-size:0.85rem; text-decoration:none; font-weight:600; {{ 'background:#2e7d32; color:#fff;' if current_lang == 'mr' else 'color:#334155;' }}">
     मराठी
   </a>
-  <a href="{{ url_for('set_language', lang_code='hi') }}"
+  <a href="{{ url_for('set_language', lang_code='hi') }}" onclick="setSiteLang('hi')"
      style="padding:4px 8px; border-radius:6px; font-size:0.85rem; text-decoration:none; font-weight:600; {{ 'background:#2e7d32; color:#fff;' if current_lang == 'hi' else 'color:#334155;' }}">
     हिंदी
   </a>
@@ -55,5 +55,35 @@
     <span>Helping sugarcane growers make informed decisions</span>
   </footer>
   <script src="{{ url_for('static', filename='script.js') }}"></script>
+  <!-- Hidden Full-Site Translator -->
+<div id="google_translate_element" style="display:none;"></div>
+<style>
+  .goog-te-banner-frame, .skiptranslate { display: none !important; }
+  body { top: 0 !important; }
+</style>
+<script>
+  function setSiteLang(lang) {
+    const val = lang === "en" ? "/en/en" : "/en/" + lang;
+    document.cookie = "googtrans=" + val + "; path=/";
+    document.cookie = "googtrans=" + val + "; path=/; domain=" + window.location.hostname;
+  }
+
+  // Keep browser translation synced with Flask's selected language
+  (function syncLang() {
+    const flaskLang = "{{ current_lang or 'en' }}";
+    const expected = flaskLang === "en" ? "/en/en" : "/en/" + flaskLang;
+    if (!document.cookie.includes("googtrans=" + expected)) {
+      setSiteLang(flaskLang);
+    }
+  })();
+
+  function googleTranslateElementInit() {
+    new google.translate.TranslateElement(
+      { pageLanguage: "en", includedLanguages: "en,mr,hi", autoDisplay: false },
+      "google_translate_element"
+    );
+  }
+</script>
+<script src="//translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
 </body>
 </html>

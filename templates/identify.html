@@ -29,15 +29,15 @@
     <span style="display:block; font-weight:600; margin-bottom:8px;">Report Language</span>
     <div class="lang-group">
       <label class="lang-option">
-        <input type="radio" name="language" value="en" checked>
+        <input type="radio" name="language" value="en" {{ 'checked' if current_lang == 'en' else '' }}>
         <span>English</span>
       </label>
       <label class="lang-option">
-        <input type="radio" name="language" value="mr">
+        <input type="radio" name="language" value="mr" {{ 'checked' if current_lang == 'mr' else '' }}>
         <span>मराठी</span>
       </label>
       <label class="lang-option">
-        <input type="radio" name="language" value="hi">
+        <input type="radio" name="language" value="hi" {{ 'checked' if current_lang == 'hi' else '' }}>
         <span>हिंदी</span>
       </label>
     </div>

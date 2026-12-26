@@ -26,16 +26,35 @@
           <div class="ai-box">
             <div class="ai-meta">
               <span class="badge {{ 'warn' if u.status != 'Diagnosed' else '' }}">{{ u.status }}</span>
+              {% if u.language %}
+                <span class="badge">{{ u.language }}</span>
+              {% endif %}
               {% if u.crop_quality %}
                 <span class="badge">Quality: {{ u.crop_quality }}</span>
               {% endif %}
-              {% if u.confidence %}
+              {% if u.surety_percent %}
+                <span class="badge">Surety: {{ u.surety_percent }}%</span>
+              {% elif u.confidence %}
                 <span class="badge">Confidence: {{ u.confidence }}</span>
               {% endif %}
             </div>
+
             {% if u.disease %}
               <p><strong>Disease:</strong> {{ u.disease }}</p>
             {% endif %}
+
+            {% if u.surety_percent %}
+              <div style="margin: 8px 0 12px;">
+                <div style="display:flex; justify-content:space-between; font-size:0.85rem; font-weight:600; margin-bottom:4px;">
+                  <span>Prediction Surety</span>
+                  <span>{{ u.surety_percent }}%{% if u.confidence %} ({{ u.confidence }}){% endif %}</span>
+                </div>
+                <div style="width:100%; height:8px; background:#e2e8f0; border-radius:999px; overflow:hidden;">
+                  <div style="width:{{ u.surety_percent }}%; height:100%; background:#2e7d32; border-radius:999px;"></div>
+                </div>
+              </div>
+            {% endif %}
+
             {% if u.symptoms %}
               <p><strong>Symptoms:</strong> {{ u.symptoms }}</p>
             {% endif %}
@@ -43,19 +62,6 @@
               <p><strong>Reasons / Causes:</strong> {{ u.reasons }}</p>
             {% endif %}
             {% if u.diagnosis %}
-              <p><strong>Diagnosis &amp; Steps:</strong> {{ u.diagnosis }}</p>
+              <p><strong>Diagnosis &amp; Treatment:</strong> {{ u.diagnosis }}</p>
             {% endif %}
-          </div>
-        </div>
-      </article>
-    {% endfor %}
-  </div>
-{% else %}
-  <div class="panel empty">
-    <div>📷</div>
-    <h3>No photos uploaded yet</h3>
-    <p class="muted">Upload a sugarcane photo to create your first submission.</p>
-    <a class="btn primary" href="{{ url_for('identify') }}">Upload photo</a>
-  </div>
-{% endif %}
-{% endblock %}
+            {%

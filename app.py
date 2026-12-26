@@ -249,6 +249,13 @@ def analyze_crop_image(
         }
 
 
+@app.route("/set-language/<lang_code>")
+def set_language(lang_code):
+    if lang_code in ALLOWED_LANGUAGES:
+        session["lang"] = lang_code
+    return redirect(request.referrer or url_for("home"))
+
+
 @app.route("/")
 def home():
     with db() as conn:
@@ -310,10 +317,11 @@ def logout():
 @login_required
 def dashboard():
     with db() as conn:
-        uploads = conn.execute(
+        rows = conn.execute(
             "SELECT * FROM uploads WHERE user_id=? ORDER BY id DESC",
             (session["user_id"],),
         ).fetchall()
+    uploads = [dict(r) for r in rows]
     return render_template("dashboard.html", uploads=uploads)
 
 
@@ -332,9 +340,10 @@ def identify():
         crop = request.form.get("crop", "Sugarcane").strip() or "Sugarcane"
         location = request.form.get("location", "").strip()
         notes = request.form.get("notes", "").strip()
-        lang_code = request.form.get("language", "en").strip().lower()
+        lang_code = request.form.get("language", session.get("lang", "en")).strip().lower()
         if lang_code not in ALLOWED_LANGUAGES:
             lang_code = "en"
+        session["lang"] = lang_code
 
         if not photo or not photo.filename:
             if is_ajax:
@@ -440,7 +449,10 @@ def too_large(e):
 
 @app.context_processor
 def inject_user():
-    return {"current_user": session.get("user_name")}
+    return {
+        "current_user": session.get("user_name"),
+        "current_lang": session.get("lang", "en"),
+    }
 
 
 if __name__ == "__main__":

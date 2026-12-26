@@ -64,4 +64,20 @@
             {% if u.diagnosis %}
               <p><strong>Diagnosis &amp; Treatment:</strong> {{ u.diagnosis }}</p>
             {% endif %}
-            {%
+            {% if u.preventive_measures %}
+              <p><strong>Preventive Measures:</strong> {{ u.preventive_measures }}</p>
+            {% endif %}
+          </div>
+        </div>
+      </article>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="panel empty">
+    <div>📷</div>
+    <h3>No photos uploaded yet</h3>
+    <p class="muted">Upload a sugarcane photo to create your first submission.</p>
+    <a class="btn primary" href="{{ url_for('identify') }}">Upload photo</a>
+  </div>
+{% endif %}
+{% endblock %}

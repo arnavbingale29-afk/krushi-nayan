@@ -2,6 +2,7 @@ import json
 import mimetypes
 import os
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime
 from functools import wraps
 
@@ -21,6 +22,13 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
 try:
+    import psycopg2
+    from psycopg2.extras import RealDictCursor
+except ImportError:
+    psycopg2 = None
+    RealDictCursor = None
+
+try:
     from google import genai
     from google.genai import types
 except ImportError:
@@ -38,7 +46,19 @@ app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "change-this-secret-key-
 app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
 app.config["UPLOAD_FOLDER"] = UPLOAD_DIR
 
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+
+USE_POSTGRES = bool(DATABASE_URL and psycopg2 is not None)
 DB_PATH = os.environ.get("DB_PATH", os.path.join(BASE_DIR, "sugarcane.db"))
+
+INTEGRITY_ERRORS = (
+    (sqlite3.IntegrityError, psycopg2.IntegrityError)
+    if psycopg2 is not None
+    else (sqlite3.IntegrityError,)
+)
+
 ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "webp"}
 ALLOWED_LANGUAGES = {
     "en": "English",
@@ -50,26 +70,59 @@ GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip()
 
 
+@contextmanager
 def db():
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
+    if USE_POSTGRES:
+        kwargs = {"cursor_factory": RealDictCursor}
+        if "sslmode=" not in DATABASE_URL:
+            kwargs["sslmode"] = "require"
+        conn = psycopg2.connect(DATABASE_URL, **kwargs)
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+    else:
+        conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+
+def execute_query(conn, sql: str, params=()):
+    if USE_POSTGRES:
+        sql = sql.replace("?", "%s")
+    cur = conn.cursor()
+    cur.execute(sql, params)
+    return cur
 
 
 def init_db():
+    id_col = "SERIAL PRIMARY KEY" if USE_POSTGRES else "INTEGER PRIMARY KEY AUTOINCREMENT"
     with db() as conn:
-        conn.execute(
-            """CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+        execute_query(
+            conn,
+            f"""CREATE TABLE IF NOT EXISTS users (
+                id {id_col},
                 name TEXT NOT NULL,
                 email TEXT UNIQUE NOT NULL,
                 password_hash TEXT NOT NULL,
                 created_at TEXT NOT NULL
-            )"""
+            )""",
         )
-        conn.execute(
-            """CREATE TABLE IF NOT EXISTS uploads (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+        execute_query(
+            conn,
+            f"""CREATE TABLE IF NOT EXISTS uploads (
+                id {id_col},
                 user_id INTEGER NOT NULL,
                 filename TEXT NOT NULL,
                 crop TEXT NOT NULL,
@@ -87,22 +140,20 @@ def init_db():
                 status TEXT NOT NULL DEFAULT 'Pending AI integration',
                 created_at TEXT NOT NULL,
                 FOREIGN KEY(user_id) REFERENCES users(id)
-            )"""
+            )""",
         )
-        conn.execute(
-            """CREATE TABLE IF NOT EXISTS posts (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+        execute_query(
+            conn,
+            f"""CREATE TABLE IF NOT EXISTS posts (
+                id {id_col},
                 user_id INTEGER NOT NULL,
                 message TEXT NOT NULL,
                 location TEXT,
                 created_at TEXT NOT NULL,
                 FOREIGN KEY(user_id) REFERENCES users(id)
-            )"""
+            )""",
         )
 
-        existing_cols = {
-            row["name"] for row in conn.execute("PRAGMA table_info(uploads)").fetchall()
-        }
         new_cols = [
             ("crop_quality", "TEXT"),
             ("disease", "TEXT"),
@@ -114,9 +165,23 @@ def init_db():
             ("surety_percent", "INTEGER DEFAULT 0"),
             ("preventive_measures", "TEXT"),
         ]
-        for col_name, col_type in new_cols:
-            if col_name not in existing_cols:
-                conn.execute(f"ALTER TABLE uploads ADD COLUMN {col_name} {col_type}")
+
+        if USE_POSTGRES:
+            for col_name, col_type in new_cols:
+                execute_query(
+                    conn,
+                    f"ALTER TABLE uploads ADD COLUMN IF NOT EXISTS {col_name} {col_type}",
+                )
+        else:
+            existing_cols = {
+                row["name"]
+                for row in execute_query(conn, "PRAGMA table_info(uploads)").fetchall()
+            }
+            for col_name, col_type in new_cols:
+                if col_name not in existing_cols:
+                    execute_query(
+                        conn, f"ALTER TABLE uploads ADD COLUMN {col_name} {col_type}"
+                    )
 
 
 init_db()
@@ -259,10 +324,11 @@ def set_language(lang_code):
 @app.route("/")
 def home():
     with db() as conn:
-        recent = conn.execute(
+        recent = execute_query(
+            conn,
             """SELECT posts.message, posts.location, posts.created_at, users.name
                FROM posts JOIN users ON users.id = posts.user_id
-               ORDER BY posts.id DESC LIMIT 3"""
+               ORDER BY posts.id DESC LIMIT 3""",
         ).fetchall()
     return render_template("index.html", recent=recent, ai_ready=bool(GEMINI_API_KEY))
 
@@ -278,15 +344,25 @@ def signup():
             return render_template("signup.html")
         try:
             with db() as conn:
-                cur = conn.execute(
-                    "INSERT INTO users(name, email, password_hash, created_at) VALUES(?,?,?,?)",
-                    (name, email, generate_password_hash(password), datetime.utcnow().isoformat()),
-                )
-                session["user_id"] = cur.lastrowid
+                if USE_POSTGRES:
+                    cur = execute_query(
+                        conn,
+                        "INSERT INTO users(name, email, password_hash, created_at) VALUES(?,?,?,?) RETURNING id",
+                        (name, email, generate_password_hash(password), datetime.utcnow().isoformat()),
+                    )
+                    user_id = cur.fetchone()["id"]
+                else:
+                    cur = execute_query(
+                        conn,
+                        "INSERT INTO users(name, email, password_hash, created_at) VALUES(?,?,?,?)",
+                        (name, email, generate_password_hash(password), datetime.utcnow().isoformat()),
+                    )
+                    user_id = cur.lastrowid
+                session["user_id"] = user_id
                 session["user_name"] = name
             flash("Your account has been created.", "success")
             return redirect(url_for("dashboard"))
-        except sqlite3.IntegrityError:
+        except INTEGRITY_ERRORS:
             flash("That email is already registered. Please log in.", "error")
     return render_template("signup.html")
 
@@ -297,7 +373,9 @@ def login():
         email = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
         with db() as conn:
-            user = conn.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+            user = execute_query(
+                conn, "SELECT * FROM users WHERE email=?", (email,)
+            ).fetchone()
         if user and check_password_hash(user["password_hash"], password):
             session["user_id"] = user["id"]
             session["user_name"] = user["name"]
@@ -317,7 +395,8 @@ def logout():
 @login_required
 def dashboard():
     with db() as conn:
-        rows = conn.execute(
+        rows = execute_query(
+            conn,
             "SELECT * FROM uploads WHERE user_id=? ORDER BY id DESC",
             (session["user_id"],),
         ).fetchall()
@@ -366,7 +445,8 @@ def identify():
         ai = analyze_crop_image(save_path, crop, location, notes, lang_code)
 
         with db() as conn:
-            conn.execute(
+            execute_query(
+                conn,
                 """INSERT INTO uploads(
                     user_id, filename, crop, location, notes, language,
                     crop_quality, disease, confidence, surety_percent,
@@ -418,17 +498,19 @@ def community():
         location = request.form.get("location", "").strip()
         if message:
             with db() as conn:
-                conn.execute(
+                execute_query(
+                    conn,
                     "INSERT INTO posts(user_id, message, location, created_at) VALUES(?,?,?,?)",
                     (session["user_id"], message[:1000], location, datetime.utcnow().isoformat()),
                 )
             flash("Your community post has been shared.", "success")
             return redirect(url_for("community"))
     with db() as conn:
-        posts = conn.execute(
+        posts = execute_query(
+            conn,
             """SELECT posts.*, users.name FROM posts
                JOIN users ON users.id = posts.user_id
-               ORDER BY posts.id DESC"""
+               ORDER BY posts.id DESC""",
         ).fetchall()
     return render_template("community.html", posts=posts)
 
